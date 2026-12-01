@@ -1,0 +1,1759 @@
+<!DOCTYPE html>
+<html lang="ca">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Secció de Natació SJO - Gestió, Horaris i Portal de Famílies</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'sans-serif'] },
+          colors: {
+            sjo: {
+              navy: '#0f294a',
+              blue: '#0284c7',
+              light: '#e0f2fe',
+              pool: '#0ea5e9',
+              dark: '#091a32'
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    @media print {
+      body * { visibility: hidden; }
+      #print-area, #print-area * { visibility: visible; }
+      #print-area { position: absolute; left: 0; top: 0; width: 100%; padding: 20px; }
+    }
+    .fade-in { animation: fadeIn 0.2s ease-in-out; }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 font-sans antialiased min-h-screen flex flex-col">
+
+  <!-- NOTIFICACIÓ FLOTANT (TOAST) -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- =================================================================== -->
+  <!-- PANTALLA D'INICI DE SESSIÓ (OFICINA I FAMÍLIES)                     -->
+  <!-- =================================================================== -->
+  <div id="view-login" class="min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-sjo-navy via-slate-900 to-sjo-dark">
+    <div class="bg-white rounded-3xl max-w-md w-full shadow-2xl overflow-hidden fade-in">
+      <div class="bg-sjo-navy text-white p-6 text-center border-b border-white/10">
+        <div class="w-14 h-14 rounded-2xl bg-gradient-to-br from-sky-400 to-blue-600 flex items-center justify-center shadow-inner mx-auto mb-3">
+          <svg class="w-8 h-8 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 15a4 4 0 004 4h9a5 5 0 10-.1-9.999 5.002 5.002 0 10-9.78 2.096A4.001 4.001 0 003 15z"/>
+          </svg>
+        </div>
+        <h1 class="text-xl font-extrabold tracking-tight">Secció de Natació SJO</h1>
+        <p class="text-xs text-sky-200 mt-1">Club Esportiu Sant Josep Obrer</p>
+      </div>
+
+      <!-- Selector tipus d'accés -->
+      <div class="p-6 space-y-5">
+        <div class="grid grid-cols-2 bg-slate-100 p-1 rounded-xl">
+          <button type="button" id="login-tab-family" onclick="switchLoginMode('family')" class="py-2 rounded-lg text-xs font-bold bg-white text-sjo-navy shadow-sm transition">
+            Accés Famílies
+          </button>
+          <button type="button" id="login-tab-office" onclick="switchLoginMode('office')" class="py-2 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition">
+            Administració Oficina
+          </button>
+        </div>
+
+        <!-- Formulari Famílies (Enllaç màgic sense contrasenya) -->
+        <form id="form-login-family" onsubmit="handleFamilyMagicLink(event)" class="space-y-4">
+          <p class="text-xs text-slate-600 leading-relaxed">
+            Introdueix el correu electrònic amb què vau inscriure el vostre fill/a i rebreu un enllaç directe d'accés segur (sense necessitat de recordar contrasenya).
+          </p>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Correu electrònic de la família</label>
+            <input type="email" id="login-family-email" required placeholder="familia@exemple.cat" class="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-sjo-blue">
+          </div>
+          <button type="submit" id="btn-send-magic-link" class="w-full py-3 bg-sjo-blue hover:bg-sky-700 text-white font-bold text-sm rounded-xl shadow transition">
+            Enviar enllaç d'accés al correu
+          </button>
+          <div id="magic-link-sent-msg" class="hidden p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-900">
+            ✓ <strong>Enllaç enviat!</strong> Revisa la teva safata d'entrada (o correu brossa) i fes clic a l'enllaç per entrar directament.
+          </div>
+        </form>
+
+        <!-- Formulari Oficina (Email + Contrasenya) -->
+        <form id="form-login-office" onsubmit="handleOfficeLogin(event)" class="hidden space-y-4">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Correu Administració</label>
+            <input type="email" id="login-office-email" required placeholder="natacio@santjosepobrer.es" class="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-sjo-blue">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Contrasenya</label>
+            <input type="password" id="login-office-password" required placeholder="••••••••" class="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-sjo-blue">
+          </div>
+          <button type="submit" id="btn-office-login" class="w-full py-3 bg-sjo-navy hover:bg-sjo-dark text-white font-bold text-sm rounded-xl shadow transition">
+            Entrar al Panell d'Oficina
+          </button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- =================================================================== -->
+  <!-- APLICACIÓ PRINCIPAL (UN COP AUTENTICAT)                             -->
+  <!-- =================================================================== -->
+  <div id="app-shell" class="hidden flex-col min-h-screen">
+    <header class="bg-sjo-navy text-white shadow-lg sticky top-0 z-40">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between py-3 gap-3">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-400 to-blue-600 flex items-center justify-center shadow-inner flex-shrink-0">
+              <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 15a4 4 0 004 4h9a5 5 0 10-.1-9.999 5.002 5.002 0 10-9.78 2.096A4.001 4.001 0 003 15z"/>
+              </svg>
+            </div>
+            <div>
+              <div class="flex items-center gap-2">
+                <h1 class="text-lg font-bold tracking-tight leading-none">Natació SJO</h1>
+                <span id="header-role-badge" class="text-[11px] font-semibold uppercase tracking-wider bg-sky-500/20 text-sky-300 border border-sky-400/30 px-2 py-0.5 rounded-full">Connectat</span>
+              </div>
+              <p id="header-user-email" class="text-xs text-slate-300 mt-0.5">Secció de Natació · Sant Josep Obrer</p>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-2 self-start sm:self-auto">
+            <button onclick="logoutUser()" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-white/10 hover:bg-white/20 text-white transition flex items-center gap-1.5">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/></svg>
+              Tancar Sessió
+            </button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <main class="flex-grow max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+
+      <!-- ================================================================= -->
+      <!-- 1. VISTA OFICINA                                                  -->
+      <!-- ================================================================= -->
+      <div id="view-office" class="hidden fade-in space-y-6">
+        <div class="border-b border-slate-200 overflow-x-auto">
+          <nav class="flex space-x-2 sm:space-x-6 min-w-max">
+            <button onclick="switchOfficeTab('dashboard')" id="tab-office-dashboard" class="office-tab border-b-2 border-sjo-blue text-sjo-blue py-3 px-2 text-sm font-semibold flex items-center gap-2">
+              Resum / Caixa del Dia
+            </button>
+            <button onclick="switchOfficeTab('swimmers')" id="tab-office-swimmers" class="office-tab border-b-2 border-transparent text-slate-500 hover:text-slate-700 py-3 px-2 text-sm font-medium flex items-center gap-2">
+              Nedadors
+              <span id="badge-swimmers-count" class="bg-slate-200 text-slate-700 text-xs px-2 py-0.5 rounded-full">0</span>
+            </button>
+            <button onclick="switchOfficeTab('receipts')" id="tab-office-receipts" class="office-tab border-b-2 border-transparent text-slate-500 hover:text-slate-700 py-3 px-2 text-sm font-medium flex items-center gap-2">
+              Rebuts i Facturació
+              <span id="badge-pending-count" class="bg-amber-100 text-amber-800 text-xs px-2 py-0.5 rounded-full">0</span>
+            </button>
+            <button onclick="switchOfficeTab('schedules')" id="tab-office-schedules" class="office-tab border-b-2 border-transparent text-slate-500 hover:text-slate-700 py-3 px-2 text-sm font-medium flex items-center gap-2">
+              Horaris i Monitors
+            </button>
+            <button onclick="switchOfficeTab('rates')" id="tab-office-rates" class="office-tab border-b-2 border-transparent text-slate-500 hover:text-slate-700 py-3 px-2 text-sm font-medium flex items-center gap-2">
+              Tarifes i Cursets
+            </button>
+          </nav>
+        </div>
+
+        <!-- SUB-VISTA 1.1: RESUM / CAIXA DEL DIA -->
+        <section id="office-section-dashboard" class="space-y-6 fade-in">
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm">
+              <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Recaptat Avui (Total)</span>
+              <p id="kpi-today-total" class="text-2xl font-extrabold text-slate-900 mt-2">0,00 €</p>
+              <p id="kpi-today-count" class="text-xs text-slate-500 mt-1">0 rebuts cobrats avui</p>
+            </div>
+            <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm">
+              <span class="text-xs font-semibold uppercase tracking-wider text-amber-700">Efectiu Oficina (Avui)</span>
+              <p id="kpi-today-cash" class="text-2xl font-extrabold text-amber-700 mt-2">0,00 €</p>
+              <p id="kpi-today-cash-count" class="text-xs text-slate-500 mt-1">0 pagaments en metàl·lic</p>
+            </div>
+            <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm">
+              <span class="text-xs font-semibold uppercase tracking-wider text-indigo-700">Targeta Oficina (Avui)</span>
+              <p id="kpi-today-card-office" class="text-2xl font-extrabold text-indigo-700 mt-2">0,00 €</p>
+              <p id="kpi-today-card-office-count" class="text-xs text-slate-500 mt-1">0 cobraments datàfon</p>
+            </div>
+            <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm">
+              <span class="text-xs font-semibold uppercase tracking-wider text-sky-700">Online TPV (Avui)</span>
+              <p id="kpi-today-online" class="text-2xl font-extrabold text-sjo-blue mt-2">0,00 €</p>
+              <p id="kpi-today-online-count" class="text-xs text-slate-500 mt-1">0 pagaments web</p>
+            </div>
+          </div>
+
+          <div class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div>
+              <h3 class="text-sm font-bold text-slate-900">Exportar Resum de Caixa / Rebuts Pagats per Dates</h3>
+              <p class="text-xs text-slate-500">Descarrega un fitxer Excel (CSV) amb el detall d'imports i forma de pagament.</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2.5">
+              <div class="flex items-center gap-1.5">
+                <label class="text-xs font-medium text-slate-600">Des de:</label>
+                <input type="date" id="export-date-from" class="px-2.5 py-1.5 text-xs border border-slate-300 rounded-xl">
+              </div>
+              <div class="flex items-center gap-1.5">
+                <label class="text-xs font-medium text-slate-600">Fins a:</label>
+                <input type="date" id="export-date-to" class="px-2.5 py-1.5 text-xs border border-slate-300 rounded-xl">
+              </div>
+              <button onclick="exportDashboardCSV()" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl shadow-sm transition">
+                Descarregar Excel (CSV)
+              </button>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+            <div class="p-5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h2 class="text-base font-bold text-slate-900">Activitat Recent i Pendents de Cobrament</h2>
+                <p class="text-xs text-slate-500">Darrers 15 rebuts registrats a la base de dades</p>
+              </div>
+              <button onclick="switchOfficeTab('receipts')" class="px-3.5 py-2 bg-sjo-navy hover:bg-sjo-dark text-white text-xs font-semibold rounded-xl transition self-start sm:self-auto">
+                + Nou Rebut / Remesa
+              </button>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse">
+                <thead>
+                  <tr class="bg-slate-50/80 border-b border-slate-200/80 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                    <th class="py-3 px-4">Nº Rebut</th>
+                    <th class="py-3 px-4">Data</th>
+                    <th class="py-3 px-4">Nedador/a</th>
+                    <th class="py-3 px-4">Concepte</th>
+                    <th class="py-3 px-4">Import</th>
+                    <th class="py-3 px-4">Estat / Forma Pagament</th>
+                    <th class="py-3 px-4 text-right">Accions</th>
+                  </tr>
+                </thead>
+                <tbody id="dashboard-recent-table" class="divide-y divide-slate-100 text-sm"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- SUB-VISTA 1.2: NEDADORS -->
+        <section id="office-section-swimmers" class="hidden space-y-5 fade-in">
+          <div class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div class="flex flex-col sm:flex-row gap-3 flex-grow flex-wrap">
+              <input type="text" id="filter-swimmer-search" oninput="renderSwimmersTable()" placeholder="Cerca llinatge, nom o email..." class="px-3.5 py-2 text-sm border border-slate-200 rounded-xl min-w-[200px]">
+              <select id="filter-swimmer-course" onchange="renderSwimmersTable()" class="px-3 py-2 text-sm border border-slate-200 rounded-xl bg-white">
+                <option value="ALL">Tots els cursets</option>
+                <option value="OPCIO_A">OPCIO_A (DL-DC)</option>
+                <option value="OPCIO_A_QUINZENA">OPCIO_A_QUINZENA</option>
+                <option value="OPCIO_B">OPCIO_B (DM-DJ)</option>
+                <option value="OPCIO_B_QUINZENA">OPCIO_B_QUINZENA</option>
+                <option value="OPCIO_C">OPCIO_C (DL-DJ)</option>
+                <option value="OPCIO_C_QUINZENA">OPCIO_C_QUINZENA</option>
+                <option value="OPCIO_D">OPCIO_D (Divendres)</option>
+                <option value="OPCIO_D_QUINZENA">OPCIO_D_QUINZENA</option>
+              </select>
+              <select id="filter-swimmer-status" onchange="renderSwimmersTable()" class="px-3 py-2 text-sm border border-slate-200 rounded-xl bg-white">
+                <option value="ACTIVE">Inscripcions Actives</option>
+                <option value="INACTIVE">Baixes / Anul·lades</option>
+                <option value="ALL">Totes les fitxes</option>
+              </select>
+            </div>
+            <button onclick="openSwimmerModal()" class="px-4 py-2.5 bg-sjo-blue hover:bg-sky-700 text-white text-sm font-semibold rounded-xl shadow-sm transition flex-shrink-0">
+              + Alta Nou Nedador
+            </button>
+          </div>
+
+          <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+            <div class="p-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-slate-50/50">
+              <span class="text-xs text-slate-500">La matrícula es registra un sol cop per alumne; si torna després d'una baixa, no es torna a cobrar.</span>
+              <button onclick="exportSwimmersCSV()" class="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl transition self-start sm:self-auto">
+                Exportar Nedadors (CSV)
+              </button>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse">
+                <thead>
+                  <tr class="bg-slate-50/80 border-b border-slate-200/80 text-[11px] font-semibold uppercase tracking-wider text-slate-500 select-none">
+                    <th onclick="toggleSwimmerSort('idAlumne')" class="py-3 px-4 cursor-pointer hover:text-sjo-navy hover:bg-slate-100/70 transition">ID <span id="sort-sw-idAlumne"></span></th>
+                    <th onclick="toggleSwimmerSort('nomComplet')" class="py-3 px-4 cursor-pointer hover:text-sjo-navy hover:bg-slate-100/70 transition">Nedador/a <span id="sort-sw-nomComplet">▲</span></th>
+                    <th onclick="toggleSwimmerSort('curs')" class="py-3 px-4 cursor-pointer hover:text-sjo-navy hover:bg-slate-100/70 transition">Curset i Horari <span id="sort-sw-curs"></span></th>
+                    <th onclick="toggleSwimmerSort('color')" class="py-3 px-4 cursor-pointer hover:text-sjo-navy hover:bg-slate-100/70 transition">Color / Durada <span id="sort-sw-color"></span></th>
+                    <th onclick="toggleSwimmerSort('monitor')" class="py-3 px-4 cursor-pointer hover:text-sjo-navy hover:bg-slate-100/70 transition">Monitor/a <span id="sort-sw-monitor"></span></th>
+                    <th onclick="toggleSwimmerSort('quota')" class="py-3 px-4 cursor-pointer hover:text-sjo-navy hover:bg-slate-100/70 transition">Quota / Mes <span id="sort-sw-quota"></span></th>
+                    <th onclick="toggleSwimmerSort('matriculaPaid')" class="py-3 px-4 cursor-pointer hover:text-sjo-navy hover:bg-slate-100/70 transition">Matrícula <span id="sort-sw-matriculaPaid"></span></th>
+                    <th class="py-3 px-4 text-right">Gestió Inscripció</th>
+                  </tr>
+                </thead>
+                <tbody id="swimmers-table-body" class="divide-y divide-slate-100 text-sm"></tbody>
+              </table>
+            </div>
+            <!-- Paginador Nedadors -->
+            <div class="p-4 border-t border-slate-100 bg-slate-50/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-slate-600">
+              <div class="flex items-center gap-2">
+                <span>Mostra:</span>
+                <select id="swimmers-page-size" onchange="changeSwimmersPageSize(this.value)" class="px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white font-semibold text-slate-800">
+                  <option value="100" selected>100</option>
+                  <option value="150">150</option>
+                  <option value="300">300</option>
+                  <option value="500">500</option>
+                  <option value="ALL">Tots</option>
+                </select>
+                <span id="swimmers-pagination-info" class="ml-1 font-medium"></span>
+              </div>
+              <div id="swimmers-pagination-controls" class="flex items-center gap-1.5"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- SUB-VISTA 1.3: REBUTS I FACTURACIÓ -->
+        <section id="office-section-receipts" class="hidden space-y-6 fade-in">
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div class="bg-gradient-to-br from-sjo-navy to-slate-900 text-white p-6 rounded-2xl shadow-md flex flex-col justify-between">
+              <div>
+                <span class="text-sky-300 text-xs font-bold uppercase tracking-wider">Automatització Mensual</span>
+                <h3 class="text-lg font-bold mt-1">Generar Remesa de Rebuts del Mes</h3>
+                <p class="text-xs text-slate-300 mt-1 leading-relaxed">
+                  Crea automàticament els rebuts de tots els nedadors <strong>actius</strong> calculant la tarifa exacta + matrícula pendent (només el primer rebut).
+                </p>
+              </div>
+              <div class="mt-5 pt-4 border-t border-white/10 flex flex-wrap items-end gap-3">
+                <div>
+                  <label class="block text-[11px] text-slate-300 mb-1">Mes a facturar</label>
+                  <select id="batch-month" class="bg-white/10 border border-white/20 text-white text-sm rounded-xl px-3 py-2">
+                    <option value="Gener" class="text-slate-900">Gener</option>
+                    <option value="Febrer" class="text-slate-900">Febrer</option>
+                    <option value="Març" class="text-slate-900">Març</option>
+                    <option value="Abril" class="text-slate-900">Abril</option>
+                    <option value="Maig" class="text-slate-900">Maig</option>
+                    <option value="Juny" class="text-slate-900">Juny</option>
+                    <option value="Setembre" class="text-slate-900">Setembre</option>
+                    <option value="Octubre" class="text-slate-900">Octubre</option>
+                    <option value="Novembre" class="text-slate-900">Novembre</option>
+                    <option value="Desembre" selected class="text-slate-900">Desembre</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-[11px] text-slate-300 mb-1">Any</label>
+                  <input type="number" id="batch-year" value="2026" class="w-24 bg-white/10 border border-white/20 text-white text-sm rounded-xl px-3 py-2">
+                </div>
+                <button onclick="generateMonthlyBatch()" class="px-4 py-2 bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-sm rounded-xl transition">
+                  Generar Remesa Ara
+                </button>
+              </div>
+            </div>
+
+            <div class="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-sm">
+              <h3 class="text-base font-bold text-slate-900">Crear Rebut Individual Manual</h3>
+              <p class="text-xs text-slate-500 mb-3">Calcula automàticament la quota i afegeix la matrícula només si no s'ha pagat mai abans.</p>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div class="sm:col-span-2 relative" id="single-swimmer-combobox">
+                  <label class="block text-xs font-medium text-slate-700 mb-1">Selecciona o cerca Nedador/a (Nom, Llinatge o ID)</label>
+                  <input type="hidden" id="single-receipt-swimmer" value="">
+                  <div class="relative">
+                    <input type="text" id="single-receipt-swimmer-search" autocomplete="off"
+                      onfocus="openSingleSwimmerDropdown()"
+                      oninput="filterSingleSwimmerDropdown(this.value)"
+                      placeholder="Escriu per cercar nedador/a..."
+                      class="w-full px-3 py-2 pr-8 text-sm border border-slate-200 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-sjo-blue">
+                    <button type="button" onclick="toggleSingleSwimmerDropdown()" class="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-700 text-xs">▼</button>
+                  </div>
+                  <div id="single-swimmer-dropdown-list" class="hidden absolute z-30 mt-1 w-full max-h-60 overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-xl divide-y divide-slate-100 text-xs"></div>
+                </div>
+                <div>
+                  <label class="block text-xs font-medium text-slate-700 mb-1">Mes</label>
+                  <select id="single-receipt-month" class="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl bg-white">
+                    <option value="Gener">Gener</option>
+                    <option value="Febrer">Febrer</option>
+                    <option value="Març">Març</option>
+                    <option value="Abril">Abril</option>
+                    <option value="Maig">Maig</option>
+                    <option value="Juny">Juny</option>
+                    <option value="Setembre">Setembre</option>
+                    <option value="Octubre">Octubre</option>
+                    <option value="Novembre">Novembre</option>
+                    <option value="Desembre" selected>Desembre</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-xs font-medium text-slate-700 mb-1">Forma de registre / cobrament</label>
+                  <select id="single-receipt-status" class="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl bg-white">
+                    <option value="PENDENT">Deixar Pendent (Pagarà família)</option>
+                    <option value="EFECTIU">Cobrat ara · Efectiu Oficina</option>
+                    <option value="TARGETA_OFICINA">Cobrat ara · Targeta (Datàfon)</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-xs font-medium text-slate-700 mb-1">Monitor assignat</label>
+                  <select id="single-receipt-monitor" class="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl bg-white"></select>
+                </div>
+                <div>
+                  <label class="block text-xs font-medium text-slate-700 mb-1">Hora d'inici classe</label>
+                  <input type="time" id="single-receipt-time" class="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl bg-white">
+                </div>
+              </div>
+
+              <div class="mt-3 p-3 rounded-xl bg-slate-50 border border-slate-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div id="single-receipt-breakdown" class="text-xs text-slate-700 space-y-0.5"></div>
+                <button onclick="createSingleReceipt()" class="px-4 py-2 bg-sjo-navy hover:bg-sjo-dark text-white text-xs font-semibold rounded-xl transition flex-shrink-0">
+                  Emetre Rebut
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+            <div class="p-4 sm:p-5 border-b border-slate-100 flex flex-col gap-3">
+              <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                <div>
+                  <h3 class="text-base font-bold text-slate-900">Històric i Gestió de Rebuts</h3>
+                  <p class="text-xs text-slate-500">Filtra per estat, dates o text, ordena clicant les capçaleres i exporta tot el resultat filtrat.</p>
+                </div>
+                <button onclick="exportReceiptsListCSV()" class="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl transition self-start lg:self-auto">
+                  Descarregar Excel (CSV)
+                </button>
+              </div>
+              <div class="flex flex-wrap items-center gap-2 pt-1">
+                <select id="filter-receipt-status" onchange="resetReceiptsPageAndRender()" class="px-3 py-1.5 text-xs font-medium border border-slate-200 rounded-xl bg-white">
+                  <option value="ALL">Tots els estats</option>
+                  <option value="PENDENT">Pendents de pagament</option>
+                  <option value="EFECTIU">Pagats · Efectiu Oficina</option>
+                  <option value="TARGETA_OFICINA">Pagats · Targeta Oficina</option>
+                  <option value="PAGAT_ONLINE">Pagats · Online (TPV)</option>
+                </select>
+                <div class="flex items-center gap-1.5 bg-slate-50 px-2.5 py-1 rounded-xl border border-slate-200">
+                  <span class="text-[11px] font-medium text-slate-500">Des de:</span>
+                  <input type="date" id="filter-receipt-date-from" onchange="resetReceiptsPageAndRender()" class="text-xs bg-transparent focus:outline-none">
+                </div>
+                <div class="flex items-center gap-1.5 bg-slate-50 px-2.5 py-1 rounded-xl border border-slate-200">
+                  <span class="text-[11px] font-medium text-slate-500">Fins a:</span>
+                  <input type="date" id="filter-receipt-date-to" onchange="resetReceiptsPageAndRender()" class="text-xs bg-transparent focus:outline-none">
+                </div>
+                <input type="text" id="filter-receipt-search" oninput="resetReceiptsPageAndRender()" placeholder="Cerca alumne, mes o nº rebut..." class="px-3 py-1.5 text-xs border border-slate-200 rounded-xl min-w-[200px]">
+                <button type="button" onclick="clearReceiptFilters()" class="px-2.5 py-1.5 text-xs text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-xl transition">Netejar filtres</button>
+              </div>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse">
+                <thead>
+                  <tr class="bg-slate-50/80 border-b border-slate-200/80 text-[11px] font-semibold uppercase tracking-wider text-slate-500 select-none">
+                    <th onclick="toggleReceiptSort('numRebut')" class="py-3 px-4 cursor-pointer hover:text-sjo-navy hover:bg-slate-100/70 transition">Nº Rebut <span id="sort-rec-numRebut">▼</span></th>
+                    <th onclick="toggleReceiptSort('fecha')" class="py-3 px-4 cursor-pointer hover:text-sjo-navy hover:bg-slate-100/70 transition">Data <span id="sort-rec-fecha"></span></th>
+                    <th onclick="toggleReceiptSort('nomComplet')" class="py-3 px-4 cursor-pointer hover:text-sjo-navy hover:bg-slate-100/70 transition">Alumne <span id="sort-rec-nomComplet"></span></th>
+                    <th onclick="toggleReceiptSort('periode')" class="py-3 px-4 cursor-pointer hover:text-sjo-navy hover:bg-slate-100/70 transition">Període <span id="sort-rec-periode"></span></th>
+                    <th class="py-3 px-4">Desglossament</th>
+                    <th onclick="toggleReceiptSort('importe')" class="py-3 px-4 cursor-pointer hover:text-sjo-navy hover:bg-slate-100/70 transition">Total <span id="sort-rec-importe"></span></th>
+                    <th onclick="toggleReceiptSort('estat')" class="py-3 px-4 cursor-pointer hover:text-sjo-navy hover:bg-slate-100/70 transition">Estat i Canal <span id="sort-rec-estat"></span></th>
+                    <th class="py-3 px-4 text-right">Accions</th>
+                  </tr>
+                </thead>
+                <tbody id="all-receipts-table" class="divide-y divide-slate-100 text-sm"></tbody>
+              </table>
+            </div>
+            <!-- Paginador Rebuts -->
+            <div class="p-4 border-t border-slate-100 bg-slate-50/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-slate-600">
+              <div class="flex items-center gap-2">
+                <span>Mostra:</span>
+                <select id="receipts-page-size" onchange="changeReceiptsPageSize(this.value)" class="px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white font-semibold text-slate-800">
+                  <option value="100" selected>100</option>
+                  <option value="150">150</option>
+                  <option value="300">300</option>
+                  <option value="500">500</option>
+                  <option value="ALL">Tots</option>
+                </select>
+                <span id="receipts-pagination-info" class="ml-1 font-medium"></span>
+              </div>
+              <div id="receipts-pagination-controls" class="flex items-center gap-1.5"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- SUB-VISTA 1.4: HORARIS I MONITORS -->
+        <section id="office-section-schedules" class="hidden space-y-5 fade-in">
+          <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div>
+              <h2 class="text-base font-bold text-slate-900">Graella d'Horaris, Monitors i Aforament per Franja</h2>
+              <p class="text-xs text-slate-500 mt-0.5">
+                Capacitat màxima: <strong>Marró (15' · màx. 1)</strong> · <strong>Taronja (20' · màx. 2)</strong> · <strong>Cursetista (30' · màx. 10)</strong>.
+              </p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2.5">
+              <div class="flex bg-slate-100 p-1 rounded-xl">
+                <button onclick="selectScheduleDayBlock('DL-DC')" id="btn-day-DL-DC" class="schedule-day-btn px-3.5 py-2 rounded-lg text-xs font-bold bg-sjo-navy text-white shadow-sm transition">Dilluns - Dimecres</button>
+                <button onclick="selectScheduleDayBlock('DM-DJ')" id="btn-day-DM-DJ" class="schedule-day-btn px-3.5 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition">Dimarts - Dijous</button>
+                <button onclick="selectScheduleDayBlock('DV')" id="btn-day-DV" class="schedule-day-btn px-3.5 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition">Divendres</button>
+              </div>
+              <button onclick="exportSchedulesCSV()" class="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl shadow-sm transition">
+                Excel Horaris (CSV)
+              </button>
+            </div>
+          </div>
+
+          <div class="bg-cyan-50 border border-cyan-200 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-cyan-950">
+            <div class="flex items-center gap-2.5">
+              <span class="px-2 py-1 bg-cyan-600 text-white font-bold rounded-lg">Escalfament Cursetistes</span>
+              <span id="warmup-times-text">Franges fixes de 10 minuts abans de classe: <strong>17:30 - 17:40</strong> i <strong>18:30 - 18:40</strong>.</span>
+            </div>
+          </div>
+
+          <div id="schedules-monitors-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4"></div>
+        </section>
+
+        <!-- SUB-VISTA 1.5: TARIFES I CURSETS -->
+        <section id="office-section-rates" class="hidden space-y-5 fade-in">
+          <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+              <div>
+                <h2 class="text-base font-bold text-slate-900">Taula de Tarifes Oficials per Curset, Color i Col·lectiu</h2>
+                <p class="text-xs text-slate-500">Els canvis es guarden directament a Supabase.</p>
+              </div>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr class="bg-slate-100 text-slate-600 uppercase tracking-wider border-b border-slate-200">
+                    <th class="py-3 px-3">ID</th>
+                    <th class="py-3 px-3">Curset / Modalitat</th>
+                    <th class="py-3 px-3 bg-amber-900/10 text-amber-950">Marró (Gen / Alum / Pers)</th>
+                    <th class="py-3 px-3 bg-orange-500/10 text-orange-950">Taronja (Gen / Alum / Pers)</th>
+                    <th class="py-3 px-3 bg-sky-500/10 text-sky-950">Cursetista (Gen / Alum / Pers)</th>
+                  </tr>
+                </thead>
+                <tbody id="rates-table-body" class="divide-y divide-slate-200"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- ================================================================= -->
+      <!-- 2. VISTA FAMÍLIA                                                  -->
+      <!-- ================================================================= -->
+      <div id="view-family" class="hidden fade-in space-y-6">
+        <div class="bg-white p-5 sm:p-6 rounded-2xl border border-slate-200/80 shadow-sm">
+          <span class="inline-flex items-center gap-1.5 text-xs font-semibold text-sjo-blue bg-sjo-light px-2.5 py-1 rounded-full mb-2">
+            Àrea Privada de Famílies
+          </span>
+          <h2 id="family-welcome-title" class="text-xl sm:text-2xl font-bold text-slate-900">Benvinguts al Portal de Famílies</h2>
+          <p id="family-welcome-email" class="text-xs sm:text-sm text-slate-500 mt-0.5"></p>
+        </div>
+
+        <div>
+          <h3 class="text-sm font-bold uppercase tracking-wider text-slate-500 mb-3">Nedadors inscrits i horaris assignats</h3>
+          <div id="family-swimmers-grid" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+        </div>
+
+        <!-- Avís de Passarel·la Online en preparació -->
+        <div class="bg-sky-50 border border-sky-200 rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <div class="flex items-center gap-2">
+              <h3 class="text-base font-bold text-sjo-navy">Pagament Online amb Targeta / Bizum i Domiciliació</h3>
+              <span class="px-2.5 py-0.5 text-[11px] font-bold rounded-full bg-amber-100 text-amber-800">En preparació</span>
+            </div>
+            <p class="text-xs text-slate-600 mt-1">
+              Properament activarem la passarel·la bancària perquè pugueu abonar els rebuts pendents directament des d'aquí o activar la renovació mensual automàtica.
+            </p>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <div class="lg:col-span-1 space-y-3">
+            <h3 class="text-sm font-bold uppercase tracking-wider text-slate-500">Rebuts Pendents</h3>
+            <div id="family-pending-receipts" class="space-y-3"></div>
+          </div>
+          <div class="lg:col-span-2 space-y-3">
+            <h3 class="text-sm font-bold uppercase tracking-wider text-slate-500">Històric de Rebuts i Comprovants</h3>
+            <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+              <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse">
+                  <thead>
+                    <tr class="bg-slate-50/80 border-b border-slate-200/80 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                      <th class="py-3 px-4">Rebut</th>
+                      <th class="py-3 px-4">Nedador/a</th>
+                      <th class="py-3 px-4">Mes / Any</th>
+                      <th class="py-3 px-4">Import</th>
+                      <th class="py-3 px-4">Mètode</th>
+                      <th class="py-3 px-4 text-right">PDF</th>
+                    </tr>
+                  </thead>
+                  <tbody id="family-paid-receipts" class="divide-y divide-slate-100 text-sm"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </main>
+  </div>
+
+  <!-- MODALS (COBRAMENT OFICINA, ALTA/EDICIÓ NEDADOR, EDITAR/ESBORRAR REBUT, PDF) -->
+  <div id="modal-office-pay" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full shadow-2xl overflow-hidden fade-in">
+      <div class="bg-sjo-navy text-white px-6 py-4 flex items-center justify-between">
+        <h3 class="text-base font-bold">Registrar Cobrament a Oficina</h3>
+        <button onclick="closeOfficePayModal()" class="text-slate-300 hover:text-white">✕</button>
+      </div>
+      <div class="p-6 space-y-4">
+        <div class="bg-slate-50 p-4 rounded-xl border border-slate-200">
+          <p id="office-pay-receipt-info" class="text-xs font-bold text-slate-500 uppercase"></p>
+          <p id="office-pay-swimmer" class="text-sm font-bold text-slate-900 mt-0.5"></p>
+          <p id="office-pay-amount" class="text-2xl font-extrabold text-sjo-navy mt-2"></p>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <button onclick="confirmOfficePayment('EFECTIU')" class="p-4 rounded-2xl border-2 border-amber-200 bg-amber-50/70 hover:bg-amber-100 text-amber-950 transition flex flex-col items-center gap-1">
+            <span class="text-2xl">💵</span>
+            <span class="text-sm font-bold">Efectiu</span>
+          </button>
+          <button onclick="confirmOfficePayment('TARGETA_OFICINA')" class="p-4 rounded-2xl border-2 border-indigo-200 bg-indigo-50/70 hover:bg-indigo-100 text-indigo-950 transition flex flex-col items-center gap-1">
+            <span class="text-2xl">💳</span>
+            <span class="text-sm font-bold">Targeta Datàfon</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="modal-swimmer" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-white rounded-2xl max-w-2xl w-full shadow-2xl overflow-hidden my-8 fade-in">
+      <div class="bg-sjo-navy text-white px-6 py-4 flex items-center justify-between">
+        <h3 id="modal-swimmer-title" class="text-base font-bold">Alta de Nou Nedador/a</h3>
+        <button onclick="closeSwimmerModal()" class="text-slate-300 hover:text-white">✕</button>
+      </div>
+      <form onsubmit="saveSwimmerForm(event)" class="p-6 space-y-4 text-sm">
+        <input type="hidden" id="sw-edit-id" value="">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Nom *</label>
+            <input type="text" id="sw-nom" required class="w-full px-3 py-2 border border-slate-300 rounded-xl uppercase">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Llinatge 1 *</label>
+            <input type="text" id="sw-llinatge1" required class="w-full px-3 py-2 border border-slate-300 rounded-xl uppercase">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Llinatge 2</label>
+            <input type="text" id="sw-llinatge2" class="w-full px-3 py-2 border border-slate-300 rounded-xl uppercase">
+          </div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 bg-sky-50/60 p-3.5 rounded-xl border border-sky-200/80">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Curset / Dies *</label>
+            <select id="sw-curs" onchange="onSwimmerCourseChange(); checkSlotCapacityWarning();" class="w-full px-2.5 py-2 border border-slate-300 rounded-xl bg-white text-xs font-medium">
+              <option value="OPCIO_A">OPCIO_A (DL-DC)</option>
+              <option value="OPCIO_A_QUINZENA">OPCIO_A_QUINZENA</option>
+              <option value="OPCIO_B">OPCIO_B (DM-DJ)</option>
+              <option value="OPCIO_B_QUINZENA">OPCIO_B_QUINZENA</option>
+              <option value="OPCIO_C">OPCIO_C (DL a DJ)</option>
+              <option value="OPCIO_C_QUINZENA">OPCIO_C_QUINZENA</option>
+              <option value="OPCIO_D">OPCIO_D (Divendres)</option>
+              <option value="OPCIO_D_QUINZENA">OPCIO_D_QUINZENA</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Color *</label>
+            <select id="sw-color" onchange="checkSlotCapacityWarning()" class="w-full px-2.5 py-2 border border-slate-300 rounded-xl bg-white text-xs font-medium">
+              <option value="Marro">Marró (15' · màx 1)</option>
+              <option value="Taronja">Taronja (20' · màx 2)</option>
+              <option value="Cursetista">Cursetista (30' · màx 10)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Monitor/a *</label>
+            <select id="sw-monitor" onchange="checkSlotCapacityWarning()" class="w-full px-2.5 py-2 border border-slate-300 rounded-xl bg-white text-xs font-medium"></select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Hora Inici *</label>
+            <input type="time" id="sw-start-time" value="17:00" oninput="checkSlotCapacityWarning()" required class="w-full px-2.5 py-2 border border-slate-300 rounded-xl bg-white text-xs font-medium">
+          </div>
+          <div id="sw-slot-capacity-alert" class="sm:col-span-2 lg:col-span-4 hidden text-xs p-2.5 rounded-lg font-medium"></div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Alumnat Diocesà SJO?</label>
+            <select id="sw-alum-sjo" onchange="autoAdjustMatriculaPrice()" class="w-full px-3 py-2 border border-slate-300 rounded-xl bg-white">
+              <option value="false">No</option>
+              <option value="true">Sí</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Personal Diocesà SJO?</label>
+            <select id="sw-pers-sjo" onchange="autoAdjustMatriculaPrice()" class="w-full px-3 py-2 border border-slate-300 rounded-xl bg-white">
+              <option value="false">No</option>
+              <option value="true">Sí</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Matrícula ja cobrada?</label>
+            <select id="sw-matricula-paid" class="w-full px-3 py-2 border border-slate-300 rounded-xl bg-white">
+              <option value="false">No (Cobrar al primer rebut)</option>
+              <option value="true">Sí (Ja pagada)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Import Matrícula</label>
+            <select id="sw-matricula-price" class="w-full px-3 py-2 border border-slate-300 rounded-xl bg-white">
+              <option value="34">34 € - Alumne Extern</option>
+              <option value="16">16 € - Alumne SJO-Corpus</option>
+            </select>
+          </div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Telèfon</label>
+            <input type="text" id="sw-tel" class="w-full px-3 py-2 border border-slate-300 rounded-xl">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Email Família *</label>
+            <input type="email" id="sw-email" required class="w-full px-3 py-2 border border-slate-300 rounded-xl">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Estat Inscripció</label>
+            <select id="sw-active" class="w-full px-3 py-2 border border-slate-300 rounded-xl bg-white font-medium">
+              <option value="true">Actiu (En curs)</option>
+              <option value="false">Baixa / Anul·lat</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Observacions</label>
+          <input type="text" id="sw-obs" class="w-full px-3 py-2 border border-slate-300 rounded-xl">
+        </div>
+        <div class="pt-3 border-t border-slate-100 flex justify-end gap-2">
+          <button type="button" onclick="closeSwimmerModal()" class="px-4 py-2 text-slate-600 hover:bg-slate-100 rounded-xl font-medium">Cancel·lar</button>
+          <button type="submit" class="px-5 py-2 bg-sjo-blue hover:bg-sky-700 text-white font-semibold rounded-xl shadow">Guardar a Supabase</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="modal-edit-receipt" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full shadow-2xl overflow-hidden fade-in">
+      <div class="bg-sjo-navy text-white px-6 py-4 flex items-center justify-between">
+        <h3 id="edit-receipt-title" class="text-base font-bold">Editar Rebut</h3>
+        <button onclick="closeEditReceiptModal()" class="text-slate-300 hover:text-white">✕</button>
+      </div>
+      <form onsubmit="saveEditedReceipt(event)" class="p-6 space-y-4 text-sm">
+        <input type="hidden" id="edit-rec-num">
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Alumne</label>
+          <input type="text" id="edit-rec-swimmer" disabled class="w-full px-3 py-2 bg-slate-100 border border-slate-200 rounded-xl font-semibold">
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Mes</label>
+            <select id="edit-rec-month" class="w-full px-3 py-2 border border-slate-300 rounded-xl bg-white">
+              <option value="Gener">Gener</option><option value="Febrer">Febrer</option><option value="Març">Març</option>
+              <option value="Abril">Abril</option><option value="Maig">Maig</option><option value="Juny">Juny</option>
+              <option value="Setembre">Setembre</option><option value="Octubre">Octubre</option>
+              <option value="Novembre">Novembre</option><option value="Desembre">Desembre</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Any</label>
+            <input type="number" id="edit-rec-year" required class="w-full px-3 py-2 border border-slate-300 rounded-xl">
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Quota (€)</label>
+            <input type="number" step="0.01" id="edit-rec-quota" required class="w-full px-3 py-2 border border-slate-300 rounded-xl">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Matrícula (€)</label>
+            <input type="number" step="0.01" id="edit-rec-mat" required class="w-full px-3 py-2 border border-slate-300 rounded-xl">
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Estat / Forma de Pagament</label>
+          <select id="edit-rec-status" class="w-full px-3 py-2 border border-slate-300 rounded-xl bg-white">
+            <option value="PENDENT">Pendent de pagament</option>
+            <option value="EFECTIU">Pagat · Efectiu Oficina</option>
+            <option value="TARGETA_OFICINA">Pagat · Targeta (Datàfon Oficina)</option>
+            <option value="PAGAT_ONLINE">Pagat · Online (TPV)</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Observacions</label>
+          <input type="text" id="edit-rec-obs" class="w-full px-3 py-2 border border-slate-300 rounded-xl">
+        </div>
+        <div class="pt-3 border-t border-slate-100 flex justify-end gap-2">
+          <button type="button" onclick="closeEditReceiptModal()" class="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl">Cancel·lar</button>
+          <button type="submit" class="px-5 py-2 text-xs font-semibold bg-sjo-blue hover:bg-sky-700 text-white rounded-xl shadow">Guardar Canvis</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="modal-receipt-preview" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full shadow-2xl overflow-hidden fade-in">
+      <div id="print-area" class="p-6 sm:p-8 space-y-5">
+        <div class="flex items-center justify-between border-b border-slate-200 pb-4">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-sjo-navy text-white flex items-center justify-center font-bold text-sm">SJO</div>
+            <div>
+              <h3 class="font-bold text-slate-900 text-base">Club Esportiu Sant Josep Obrer</h3>
+              <p class="text-xs text-slate-500">Secció de Natació · Comprovant de Rebut</p>
+            </div>
+          </div>
+          <div class="text-right">
+            <span id="prev-num" class="text-sm font-extrabold text-sjo-navy"></span>
+            <p id="prev-date" class="text-xs text-slate-500"></p>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-4 text-xs bg-slate-50 p-4 rounded-xl border border-slate-100">
+          <div>
+            <span class="text-slate-400 block">Alumne / Nedador</span>
+            <strong id="prev-name" class="text-slate-900 text-sm"></strong>
+            <span id="prev-course" class="text-slate-600 block mt-0.5"></span>
+          </div>
+          <div class="text-right">
+            <span class="text-slate-400 block">Període Facturat</span>
+            <strong id="prev-period" class="text-slate-900 text-sm"></strong>
+            <span id="prev-status" class="inline-block mt-1 px-2 py-0.5 rounded-full text-[11px] font-bold"></span>
+          </div>
+        </div>
+        <div class="border-t border-b border-slate-200 py-3 space-y-2 text-sm">
+          <div class="flex justify-between"><span class="text-slate-600">Quota mensual curset natació</span><span id="prev-quota" class="font-medium"></span></div>
+          <div class="flex justify-between"><span class="text-slate-600">Drets de matrícula</span><span id="prev-mat" class="font-medium"></span></div>
+          <div class="flex justify-between pt-2 border-t border-slate-100 text-base font-extrabold text-sjo-navy"><span>TOTAL REBUT</span><span id="prev-total"></span></div>
+        </div>
+        <p id="prev-obs" class="text-xs text-slate-500 italic"></p>
+      </div>
+      <div class="bg-slate-50 px-6 py-3.5 border-t border-slate-200 flex justify-end gap-2">
+        <button onclick="closeReceiptPreview()" class="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-200 rounded-xl">Tancar</button>
+        <button onclick="window.print()" class="px-4 py-2 text-xs font-semibold bg-sjo-navy text-white hover:bg-sjo-dark rounded-xl">Imprimir / Guardar PDF</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =================================================================== -->
+  <!-- CONFIGURACIÓ DE CONNEXIÓ A SUPABASE I LÒGICA                        -->
+  <!-- =================================================================== -->
+  <script>
+    // ⚠️ SUBSTITUEIX AQUESTES DUES LÍNIES PER LES TEVES CLAUS DE SUPABASE
+    // (Les trobaràs a Supabase -> Project Settings -> API)
+    const SUPABASE_URL = 'https://EL_TEU_PROJECTE.supabase.co';
+    const SUPABASE_ANON_KEY = 'LA_TEVA_CLAU_PUBLICA_ANON';
+
+    // Correu de l'administrador/a de l'oficina (qui entri amb aquest email veurà el Panell Oficina)
+    const OFFICE_ADMIN_EMAIL = 'natacio@santjosepobrer.es';
+
+    const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    const monitorsByDay = {
+      'DL-DC': ['Marta M', 'Lidia', 'Natalia', 'Adrian', 'Marta S'],
+      'DM-DJ': ['Toni', 'Sonia', 'Aina', 'Joana', 'Laura'],
+      'DV': ['Adriana', 'Marta S', 'Miguel A', 'Toni', 'Mar']
+    };
+    const allMonitorsList = ['Sense assignar', ...new Set([...monitorsByDay['DL-DC'], ...monitorsByDay['DM-DJ'], ...monitorsByDay['DV']])];
+    const colorDurationMinutes = { 'Marro': 15, 'Taronja': 20, 'Cursetista': 30 };
+    const colorMaxCapacity = { 'Marro': 1, 'Taronja': 2, 'Cursetista': 10 };
+
+    let courses = [];
+    let swimmers = [];
+    let receipts = [];
+    let currentUser = null;
+    let selectedOfficePayReceiptNum = null;
+    let currentScheduleDayBlock = 'DL-DC';
+    const todayStr = new Date().toISOString().split('T')[0];
+
+    // Estat d'ordenació i paginació per a Rebuts i Nedadors
+    let receiptSort = { field: 'numRebut', dir: 'desc' };
+    let receiptPage = 1;
+    let receiptPageSize = 100;
+
+    let swimmerSort = { field: 'nomComplet', dir: 'asc' };
+    let swimmerPage = 1;
+    let swimmerPageSize = 100;
+
+    const MONTH_ORDER = {
+      'Gener': 1, 'Febrer': 2, 'Març': 3, 'Abril': 4, 'Maig': 5, 'Juny': 6,
+      'Juliol': 7, 'Agost': 8, 'Setembre': 9, 'Octubre': 10, 'Novembre': 11, 'Desembre': 12
+    };
+
+    // ===================================================================
+    // AUTENTICACIÓ (LOGIN FAMÍLIES I OFICINA)
+// ... existing code ... -->
+    // ===================================================================
+    // CRUD NEDADORS A SUPABASE (AMB ORDENACIÓ I PAGINACIÓ)
+    // ===================================================================
+    function toggleSwimmerSort(field) {
+      if (swimmerSort.field === field) {
+        swimmerSort.dir = swimmerSort.dir === 'asc' ? 'desc' : 'asc';
+      } else {
+        swimmerSort.field = field;
+        swimmerSort.dir = 'asc';
+      }
+      swimmerPage = 1;
+      renderSwimmersTable();
+    }
+
+    function changeSwimmersPageSize(val) {
+      swimmerPageSize = val === 'ALL' ? 'ALL' : Number(val);
+      swimmerPage = 1;
+      renderSwimmersTable();
+    }
+
+    function goToSwimmerPage(page) {
+      swimmerPage = page;
+      renderSwimmersTable();
+    }
+
+    function getFilteredAndSortedSwimmers() {
+      const search = document.getElementById('filter-swimmer-search').value.toUpperCase();
+      const courseFilter = document.getElementById('filter-swimmer-course').value;
+      const statusFilter = document.getElementById('filter-swimmer-status').value;
+
+      const filtered = swimmers.filter(s => {
+        const matchSearch = `${s.idAlumne} ${s.llinatge1} ${s.llinatge2} ${s.nom} ${s.email} ${s.monitor}`.toUpperCase().includes(search);
+        const matchCourse = courseFilter === 'ALL' || s.curs === courseFilter;
+        const matchStatus = statusFilter === 'ALL' || (statusFilter === 'ACTIVE' && s.active) || (statusFilter === 'INACTIVE' && !s.active);
+        return matchSearch && matchCourse && matchStatus;
+      });
+
+      const dirMult = swimmerSort.dir === 'asc' ? 1 : -1;
+      filtered.sort((a, b) => {
+        let valA, valB;
+        switch (swimmerSort.field) {
+          case 'idAlumne': valA = a.idAlumne; valB = b.idAlumne; break;
+          case 'nomComplet': valA = `${a.llinatge1} ${a.llinatge2} ${a.nom}`; valB = `${b.llinatge1} ${b.llinatge2} ${b.nom}`; break;
+          case 'curs': valA = `${a.curs} ${a.startTime}`; valB = `${b.curs} ${b.startTime}`; break;
+          case 'color': valA = a.color; valB = b.color; break;
+          case 'monitor': valA = a.monitor; valB = b.monitor; break;
+          case 'quota': valA = calculateSwimmerQuota(a); valB = calculateSwimmerQuota(b); break;
+          case 'matriculaPaid': valA = hasSwimmerEverPaidMatricula(a) ? 1 : 0; valB = hasSwimmerEverPaidMatricula(b) ? 1 : 0; break;
+          default: valA = a.llinatge1; valB = b.llinatge1;
+        }
+        if (typeof valA === 'number' && typeof valB === 'number') return (valA - valB) * dirMult;
+        return String(valA).localeCompare(String(valB), 'ca') * dirMult;
+      });
+
+      return filtered;
+    }
+
+    function renderSwimmersTable() {
+      ['idAlumne', 'nomComplet', 'curs', 'color', 'monitor', 'quota', 'matriculaPaid'].forEach(f => {
+        const el = document.getElementById(`sort-sw-${f}`);
+        if (el) el.textContent = swimmerSort.field === f ? (swimmerSort.dir === 'asc' ? '▲' : '▼') : '';
+      });
+
+      const allFiltered = getFilteredAndSortedSwimmers();
+      const totalItems = allFiltered.length;
+      const totalPages = swimmerPageSize === 'ALL' ? 1 : Math.max(1, Math.ceil(totalItems / swimmerPageSize));
+      if (swimmerPage > totalPages) swimmerPage = totalPages;
+
+      const startIdx = swimmerPageSize === 'ALL' ? 0 : (swimmerPage - 1) * swimmerPageSize;
+      const paginated = swimmerPageSize === 'ALL' ? allFiltered : allFiltered.slice(startIdx, startIdx + swimmerPageSize);
+
+      document.getElementById('swimmers-pagination-info').textContent = totalItems === 0
+        ? '0 registres'
+        : `Mostrant ${startIdx + 1} - ${Math.min(startIdx + paginated.length, totalItems)} de ${totalItems} nedadors`;
+
+      const controls = document.getElementById('swimmers-pagination-controls');
+      if (swimmerPageSize === 'ALL' || totalPages <= 1) {
+        controls.innerHTML = '';
+      } else {
+        controls.innerHTML = `
+          <button onclick="goToSwimmerPage(1)" ${swimmerPage === 1 ? 'disabled' : ''} class="px-2.5 py-1 rounded-lg border border-slate-200 bg-white disabled:opacity-40 hover:bg-slate-100">«</button>
+          <button onclick="goToSwimmerPage(${swimmerPage - 1})" ${swimmerPage === 1 ? 'disabled' : ''} class="px-2.5 py-1 rounded-lg border border-slate-200 bg-white disabled:opacity-40 hover:bg-slate-100">Anterior</button>
+          <span class="px-2 font-semibold text-slate-700">Pàgina ${swimmerPage} de ${totalPages}</span>
+          <button onclick="goToSwimmerPage(${swimmerPage + 1})" ${swimmerPage === totalPages ? 'disabled' : ''} class="px-2.5 py-1 rounded-lg border border-slate-200 bg-white disabled:opacity-40 hover:bg-slate-100">Següent</button>
+          <button onclick="goToSwimmerPage(${totalPages})" ${swimmerPage === totalPages ? 'disabled' : ''} class="px-2.5 py-1 rounded-lg border border-slate-200 bg-white disabled:opacity-40 hover:bg-slate-100">»</button>
+        `;
+      }
+
+      document.getElementById('swimmers-table-body').innerHTML = paginated.map(s => `
+        <tr class="${s.active ? 'hover:bg-slate-50/80' : 'bg-slate-100/70 opacity-75'} transition">
+          <td class="py-3 px-4 text-xs font-mono text-slate-500">#${s.idAlumne}</td>
+          <td class="py-3 px-4">
+            <div class="flex items-center gap-2">
+              <span class="font-bold text-slate-900">${s.llinatge1} ${s.llinatge2}, ${s.nom}</span>
+              ${!s.active ? `<span class="px-2 py-0.5 text-[10px] font-bold uppercase bg-rose-100 text-rose-800 rounded-md">Baixa</span>` : ''}
+            </div>
+            <div class="text-xs text-slate-500">${s.email} · Tel. ${s.telefon}</div>
+          </td>
+          <td class="py-3 px-4">
+            <span class="font-semibold text-xs text-slate-800 block">${s.curs}</span>
+            <span class="text-xs font-medium text-sjo-blue">🕒 ${s.startTime} - ${getEndTimeForSwimmer(s)}</span>
+          </td>
+          <td class="py-3 px-4">${getColorBadge(s.color)}</td>
+          <td class="py-3 px-4"><span class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 text-slate-800">🏊 ${s.monitor}</span></td>
+          <td class="py-3 px-4 font-bold text-slate-900">${formatEur(calculateSwimmerQuota(s))}</td>
+          <td class="py-3 px-4">
+            ${hasSwimmerEverPaidMatricula(s)
+              ? `<span class="text-xs font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md">✓ Pagada</span>`
+              : `<span class="text-xs font-semibold text-rose-700 bg-rose-50 px-2 py-0.5 rounded-md">Pendent (${s.preuMatricula} €)</span>`}
+          </td>
+          <td class="py-3 px-4 text-right space-x-1">
+            <button onclick="openSwimmerModal(${s.idAlumne})" class="px-2.5 py-1.5 bg-sky-50 hover:bg-sky-100 text-sjo-navy text-xs font-semibold rounded-lg">Editar</button>
+            <button onclick="toggleSwimmerActive(${s.idAlumne})" class="px-2.5 py-1.5 ${s.active ? 'bg-amber-50 text-amber-800' : 'bg-emerald-50 text-emerald-800'} text-xs font-semibold rounded-lg">${s.active ? 'Baixa' : 'Reactivar'}</button>
+            <button onclick="deleteSwimmerFromSupabase(${s.idAlumne})" class="px-2 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold rounded-lg">Esborrar</button>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    function openSwimmerModal(idAlumne = null) {
+      document.getElementById('sw-edit-id').value = idAlumne || '';
+      if (idAlumne) {
+        const s = swimmers.find(item => item.idAlumne === idAlumne);
+        if (!s) return;
+        document.getElementById('modal-swimmer-title').textContent = `Editar Inscripció · ${s.nom} ${s.llinatge1}`;
+        document.getElementById('sw-nom').value = s.nom;
+        document.getElementById('sw-llinatge1').value = s.llinatge1;
+        document.getElementById('sw-llinatge2').value = s.llinatge2;
+        document.getElementById('sw-curs').value = s.curs;
+        onSwimmerCourseChange(s.monitor);
+        document.getElementById('sw-color').value = s.color;
+        document.getElementById('sw-start-time').value = s.startTime || "17:00";
+        document.getElementById('sw-alum-sjo').value = String(s.alumnatSJO);
+        document.getElementById('sw-pers-sjo').value = String(s.personalSJO);
+        document.getElementById('sw-matricula-paid').value = String(s.matriculaPaid);
+        document.getElementById('sw-matricula-price').value = String(s.preuMatricula);
+        document.getElementById('sw-tel').value = s.telefon;
+        document.getElementById('sw-email').value = s.email;
+        document.getElementById('sw-active').value = String(s.active);
+        document.getElementById('sw-obs').value = s.observacions;
+      } else {
+        document.getElementById('modal-swimmer-title').textContent = "Alta de Nou Nedador/a";
+        document.getElementById('sw-nom').value = "";
+        document.getElementById('sw-llinatge1').value = "";
+        document.getElementById('sw-llinatge2').value = "";
+        document.getElementById('sw-curs').value = "OPCIO_A";
+        onSwimmerCourseChange();
+        document.getElementById('sw-color').value = "Marro";
+        document.getElementById('sw-start-time').value = "17:00";
+        document.getElementById('sw-alum-sjo').value = "false";
+        document.getElementById('sw-pers-sjo').value = "false";
+        document.getElementById('sw-matricula-paid').value = "false";
+        document.getElementById('sw-matricula-price').value = "34";
+        document.getElementById('sw-tel').value = "";
+        document.getElementById('sw-email').value = "";
+        document.getElementById('sw-active').value = "true";
+        document.getElementById('sw-obs').value = "2 DIES (DL-DC)";
+      }
+      document.getElementById('modal-swimmer').classList.remove('hidden');
+      document.getElementById('modal-swimmer').classList.add('flex');
+      checkSlotCapacityWarning();
+    }
+
+    function openAddSwimmerToSlot(dayBlock, monitor, color, startTime) {
+      openSwimmerModal(null);
+      document.getElementById('sw-curs').value = dayBlock === 'DL-DC' ? 'OPCIO_A' : dayBlock === 'DM-DJ' ? 'OPCIO_B' : 'OPCIO_D';
+      onSwimmerCourseChange(monitor);
+      document.getElementById('sw-color').value = color;
+      document.getElementById('sw-start-time').value = startTime;
+      checkSlotCapacityWarning();
+    }
+
+    function closeSwimmerModal() {
+      document.getElementById('modal-swimmer').classList.add('hidden');
+      document.getElementById('modal-swimmer').classList.remove('flex');
+    }
+
+    function onSwimmerCourseChange(preferredMonitor = null) {
+      const courseName = document.getElementById('sw-curs').value;
+      const found = courses.find(item => item.name === courseName);
+      if (found && !document.getElementById('sw-edit-id').value) document.getElementById('sw-obs').value = found.days;
+      let availableMonitors = allMonitorsList;
+      if (found?.dayBlock === 'DL-DC') availableMonitors = monitorsByDay['DL-DC'];
+      else if (found?.dayBlock === 'DM-DJ') availableMonitors = monitorsByDay['DM-DJ'];
+      else if (found?.dayBlock === 'DV') availableMonitors = monitorsByDay['DV'];
+
+      const monSelect = document.getElementById('sw-monitor');
+      monSelect.innerHTML = availableMonitors.map(m => `<option value="${m}">${m}</option>`).join('');
+      if (preferredMonitor && availableMonitors.includes(preferredMonitor)) monSelect.value = preferredMonitor;
+    }
+
+    function autoAdjustMatriculaPrice() {
+      const isSJO = document.getElementById('sw-alum-sjo').value === 'true' || document.getElementById('sw-pers-sjo').value === 'true';
+      document.getElementById('sw-matricula-price').value = isSJO ? "16" : "34";
+    }
+
+    function checkSlotCapacityWarning() {
+      const alertBox = document.getElementById('sw-slot-capacity-alert');
+      const editId = Number(document.getElementById('sw-edit-id').value || 0);
+      const color = document.getElementById('sw-color').value;
+      const monitor = document.getElementById('sw-monitor').value;
+      const startTime = document.getElementById('sw-start-time').value;
+      const maxCap = colorMaxCapacity[color] || 1;
+      const occupants = swimmers.filter(s => s.active && s.idAlumne !== editId && s.monitor === monitor && s.startTime === startTime);
+
+      alertBox.classList.remove('hidden');
+      if (occupants.length >= maxCap) {
+        alertBox.className = "sm:col-span-2 lg:col-span-4 text-xs p-2.5 rounded-lg font-medium bg-rose-100 text-rose-900 border border-rose-300";
+        alertBox.textContent = `⚠️ Franja completa (${occupants.length}/${maxCap}): ${monitor} ja té el màxim d'alumnes a les ${startTime}.`;
+      } else {
+        alertBox.className = "sm:col-span-2 lg:col-span-4 text-xs p-2 rounded-lg font-medium bg-emerald-50 text-emerald-800 border border-emerald-200";
+        alertBox.textContent = `✓ Franja disponible per a ${monitor} a les ${startTime} (${occupants.length + 1}/${maxCap} places).`;
+      }
+    }
+
+    async function saveSwimmerForm(e) {
+      e.preventDefault();
+      const editId = document.getElementById('sw-edit-id').value;
+      const payload = {
+        nom: document.getElementById('sw-nom').value.trim().toUpperCase(),
+        llinatge1: document.getElementById('sw-llinatge1').value.trim().toUpperCase(),
+        llinatge2: document.getElementById('sw-llinatge2').value.trim().toUpperCase(),
+        curs: document.getElementById('sw-curs').value,
+        color: document.getElementById('sw-color').value,
+        monitor: document.getElementById('sw-monitor').value,
+        hora_inici: document.getElementById('sw-start-time').value,
+        alumnat_sjo: document.getElementById('sw-alum-sjo').value === 'true',
+        personal_sjo: document.getElementById('sw-pers-sjo').value === 'true',
+        matricula_pagada: document.getElementById('sw-matricula-paid').value === 'true',
+        preu_matricula: Number(document.getElementById('sw-matricula-price').value),
+        telefon: document.getElementById('sw-tel').value.trim(),
+        email: document.getElementById('sw-email').value.trim().toLowerCase(),
+        actiu: document.getElementById('sw-active').value === 'true',
+        observacions: document.getElementById('sw-obs').value.trim()
+      };
+
+      if (editId) {
+        const { error } = await supabaseClient.from('nadadors').update(payload).eq('id_alumne', Number(editId));
+        if (error) return showToast("Error guardant: " + error.message, "info");
+      } else {
+        const { error } = await supabaseClient.from('nadadors').insert([payload]);
+        if (error) return showToast("Error creant nedador: " + error.message, "info");
+      }
+
+      closeSwimmerModal();
+      await loadAllDataFromSupabase();
+      refreshAllOfficeViews();
+      showToast("Dades del nedador guardades a Supabase.", "success");
+    }
+
+    async function toggleSwimmerActive(idAlumne) {
+      const s = swimmers.find(item => item.idAlumne === idAlumne);
+      if (!s) return;
+      await supabaseClient.from('nadadors').update({ actiu: !s.active }).eq('id_alumne', idAlumne);
+      await loadAllDataFromSupabase();
+      refreshAllOfficeViews();
+      showToast(!s.active ? "Inscripció reactivada." : "Nedador donat de baixa.", "info");
+    }
+
+    async function deleteSwimmerFromSupabase(idAlumne) {
+      await supabaseClient.from('nadadors').delete().eq('id_alumne', idAlumne);
+      await loadAllDataFromSupabase();
+      refreshAllOfficeViews();
+      showToast("Fitxa eliminada de Supabase.", "info");
+    }
+
+    // ===================================================================
+    // CRUD REBUTS A SUPABASE
+    // ===================================================================
+    function openOfficePayModal(numRebut) {
+      const rec = receipts.find(r => r.numRebut === numRebut);
+      if (!rec) return;
+      selectedOfficePayReceiptNum = numRebut;
+      document.getElementById('office-pay-receipt-info').textContent = `Rebut #${rec.numRebut} · ${rec.mesQuePaga} ${rec.anyDelMes}`;
+      document.getElementById('office-pay-swimmer').textContent = rec.nomComplet;
+      document.getElementById('office-pay-amount').textContent = formatEur(rec.importe);
+      document.getElementById('modal-office-pay').classList.remove('hidden');
+      document.getElementById('modal-office-pay').classList.add('flex');
+    }
+
+    function closeOfficePayModal() {
+      document.getElementById('modal-office-pay').classList.add('hidden');
+      document.getElementById('modal-office-pay').classList.remove('flex');
+    }
+
+    async function confirmOfficePayment(methodType) {
+      if (!selectedOfficePayReceiptNum) return;
+      const rec = receipts.find(r => r.numRebut === selectedOfficePayReceiptNum);
+      const metodeLabel = methodType === 'EFECTIU' ? 'Efectiu Oficina' : 'Targeta (Datàfon Oficina)';
+
+      await supabaseClient.from('rebuts').update({
+        estat: methodType,
+        metode_pagament: metodeLabel,
+        fecha: todayStr
+      }).eq('num_rebut', selectedOfficePayReceiptNum);
+
+      if (rec && rec.pMatricula > 0 && rec.idAlumne) {
+        await supabaseClient.from('nadadors').update({ matricula_pagada: true, data_pagament_matricula: todayStr }).eq('id_alumne', rec.idAlumne);
+      }
+
+      closeOfficePayModal();
+      await loadAllDataFromSupabase();
+      refreshAllOfficeViews();
+      showToast(`Rebut #${selectedOfficePayReceiptNum} cobrat (${metodeLabel}).`, "success");
+    }
+
+    function getFilteredReceiptsList() {
+      const statusFilter = document.getElementById('filter-receipt-status').value;
+      const dateFrom = document.getElementById('filter-receipt-date-from').value;
+      const dateTo = document.getElementById('filter-receipt-date-to').value;
+      const search = document.getElementById('filter-receipt-search').value.toUpperCase();
+
+      const filtered = receipts.filter(r => {
+        const matchStatus = statusFilter === 'ALL' || r.estat === statusFilter;
+        const matchFrom = !dateFrom || r.fecha >= dateFrom;
+        const matchTo = !dateTo || r.fecha <= dateTo;
+        const matchSearch = `${r.numRebut} ${r.nomComplet} ${r.mesQuePaga} ${r.anyDelMes}`.toUpperCase().includes(search);
+        return matchStatus && matchFrom && matchTo && matchSearch;
+      });
+
+      const dirMult = receiptSort.dir === 'asc' ? 1 : -1;
+      filtered.sort((a, b) => {
+        let valA, valB;
+        switch (receiptSort.field) {
+          case 'numRebut': valA = a.numRebut; valB = b.numRebut; break;
+          case 'fecha': valA = a.fecha || ''; valB = b.fecha || ''; break;
+          case 'nomComplet': valA = a.nomComplet || ''; valB = b.nomComplet || ''; break;
+          case 'periode':
+            valA = (Number(a.anyDelMes) || 0) * 100 + (MONTH_ORDER[a.mesQuePaga] || 0);
+            valB = (Number(b.anyDelMes) || 0) * 100 + (MONTH_ORDER[b.mesQuePaga] || 0);
+            break;
+          case 'importe': valA = Number(a.importe) || 0; valB = Number(b.importe) || 0; break;
+          case 'estat': valA = a.estat || ''; valB = b.estat || ''; break;
+          default: valA = a.numRebut; valB = b.numRebut;
+        }
+        if (typeof valA === 'number' && typeof valB === 'number') return (valA - valB) * dirMult;
+        return String(valA).localeCompare(String(valB), 'ca') * dirMult;
+      });
+
+      return filtered;
+    }
+
+    function resetReceiptsPageAndRender() {
+      receiptPage = 1;
+      renderAllReceiptsTable();
+    }
+
+    function clearReceiptFilters() {
+      document.getElementById('filter-receipt-status').value = 'ALL';
+      document.getElementById('filter-receipt-date-from').value = '';
+      document.getElementById('filter-receipt-date-to').value = '';
+      document.getElementById('filter-receipt-search').value = '';
+      resetReceiptsPageAndRender();
+    }
+
+    function toggleReceiptSort(field) {
+      if (receiptSort.field === field) {
+        receiptSort.dir = receiptSort.dir === 'asc' ? 'desc' : 'asc';
+      } else {
+        receiptSort.field = field;
+        receiptSort.dir = field === 'numRebut' || field === 'fecha' ? 'desc' : 'asc';
+      }
+      receiptPage = 1;
+      renderAllReceiptsTable();
+    }
+
+    function changeReceiptsPageSize(val) {
+      receiptPageSize = val === 'ALL' ? 'ALL' : Number(val);
+      receiptPage = 1;
+      renderAllReceiptsTable();
+    }
+
+    function goToReceiptPage(page) {
+      receiptPage = page;
+      renderAllReceiptsTable();
+    }
+
+    function renderAllReceiptsTable() {
+      ['numRebut', 'fecha', 'nomComplet', 'periode', 'importe', 'estat'].forEach(f => {
+        const el = document.getElementById(`sort-rec-${f}`);
+        if (el) el.textContent = receiptSort.field === f ? (receiptSort.dir === 'asc' ? '▲' : '▼') : '';
+      });
+
+      const allFiltered = getFilteredReceiptsList();
+      const totalItems = allFiltered.length;
+      const totalPages = receiptPageSize === 'ALL' ? 1 : Math.max(1, Math.ceil(totalItems / receiptPageSize));
+      if (receiptPage > totalPages) receiptPage = totalPages;
+
+      const startIdx = receiptPageSize === 'ALL' ? 0 : (receiptPage - 1) * receiptPageSize;
+      const paginated = receiptPageSize === 'ALL' ? allFiltered : allFiltered.slice(startIdx, startIdx + receiptPageSize);
+
+      document.getElementById('receipts-pagination-info').textContent = totalItems === 0
+        ? '0 registres'
+        : `Mostrant ${startIdx + 1} - ${Math.min(startIdx + paginated.length, totalItems)} de ${totalItems} rebuts`;
+
+      const controls = document.getElementById('receipts-pagination-controls');
+      if (receiptPageSize === 'ALL' || totalPages <= 1) {
+        controls.innerHTML = '';
+      } else {
+        controls.innerHTML = `
+          <button onclick="goToReceiptPage(1)" ${receiptPage === 1 ? 'disabled' : ''} class="px-2.5 py-1 rounded-lg border border-slate-200 bg-white disabled:opacity-40 hover:bg-slate-100">«</button>
+          <button onclick="goToReceiptPage(${receiptPage - 1})" ${receiptPage === 1 ? 'disabled' : ''} class="px-2.5 py-1 rounded-lg border border-slate-200 bg-white disabled:opacity-40 hover:bg-slate-100">Anterior</button>
+          <span class="px-2 font-semibold text-slate-700">Pàgina ${receiptPage} de ${totalPages}</span>
+          <button onclick="goToReceiptPage(${receiptPage + 1})" ${receiptPage === totalPages ? 'disabled' : ''} class="px-2.5 py-1 rounded-lg border border-slate-200 bg-white disabled:opacity-40 hover:bg-slate-100">Següent</button>
+          <button onclick="goToReceiptPage(${totalPages})" ${receiptPage === totalPages ? 'disabled' : ''} class="px-2.5 py-1 rounded-lg border border-slate-200 bg-white disabled:opacity-40 hover:bg-slate-100">»</button>
+        `;
+      }
+
+      document.getElementById('all-receipts-table').innerHTML = paginated.map(r => `
+        <tr class="hover:bg-slate-50/80 transition">
+          <td class="py-3 px-4 font-bold text-slate-900">#${r.numRebut}</td>
+          <td class="py-3 px-4 text-xs text-slate-500">${r.fecha}</td>
+          <td class="py-3 px-4 font-semibold text-slate-800">${r.nomComplet}</td>
+          <td class="py-3 px-4 text-xs text-slate-600">${r.mesQuePaga} ${r.anyDelMes}</td>
+          <td class="py-3 px-4 text-xs text-slate-500">Quota: ${r.quota}€ ${r.pMatricula > 0 ? `<span class="text-rose-600 font-semibold">+ Mat: ${r.pMatricula}€</span>` : ''}</td>
+          <td class="py-3 px-4 font-extrabold text-slate-900">${formatEur(r.importe)}</td>
+          <td class="py-3 px-4">${getStatusBadge(r.estat, r.metode)}</td>
+          <td class="py-3 px-4 text-right space-x-1">
+            ${r.estat === 'PENDENT' ? `<button onclick="openOfficePayModal(${r.numRebut})" class="px-2 py-1 bg-emerald-600 text-white text-xs font-semibold rounded-lg">Cobrar</button>` : ''}
+            <button onclick="openReceiptPreview(${r.numRebut})" class="px-2 py-1 bg-slate-100 text-slate-700 text-xs font-medium rounded-lg">PDF</button>
+            <button onclick="openEditReceiptModal(${r.numRebut})" class="px-2 py-1 bg-sky-50 text-sjo-navy text-xs font-semibold rounded-lg">Editar</button>
+            <button onclick="deleteReceiptFromSupabase(${r.numRebut})" class="px-2 py-1 bg-rose-50 text-rose-700 text-xs font-semibold rounded-lg">Esborrar</button>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    function openEditReceiptModal(numRebut) {
+      const rec = receipts.find(r => r.numRebut === numRebut);
+      if (!rec) return;
+      document.getElementById('edit-receipt-title').textContent = `Editar Rebut #${rec.numRebut}`;
+      document.getElementById('edit-rec-num').value = rec.numRebut;
+      document.getElementById('edit-rec-swimmer').value = rec.nomComplet;
+      document.getElementById('edit-rec-month').value = rec.mesQuePaga;
+      document.getElementById('edit-rec-year').value = rec.anyDelMes;
+      document.getElementById('edit-rec-quota').value = rec.quota;
+      document.getElementById('edit-rec-mat').value = rec.pMatricula;
+      document.getElementById('edit-rec-status').value = rec.estat;
+      document.getElementById('edit-rec-obs').value = rec.observacions || '';
+      document.getElementById('modal-edit-receipt').classList.remove('hidden');
+      document.getElementById('modal-edit-receipt').classList.add('flex');
+    }
+
+    function closeEditReceiptModal() {
+      document.getElementById('modal-edit-receipt').classList.add('hidden');
+      document.getElementById('modal-edit-receipt').classList.remove('flex');
+    }
+
+    async function saveEditedReceipt(e) {
+      e.preventDefault();
+      const num = Number(document.getElementById('edit-rec-num').value);
+      const quota = Number(document.getElementById('edit-rec-quota').value);
+      const mat = Number(document.getElementById('edit-rec-mat').value);
+      const estat = document.getElementById('edit-rec-status').value;
+      const metode = estat === 'PENDENT' ? '-' : estat === 'EFECTIU' ? 'Efectiu Oficina' : estat === 'TARGETA_OFICINA' ? 'Targeta (Datàfon Oficina)' : 'TPV Online';
+
+      await supabaseClient.from('rebuts').update({
+        mes_que_paga: document.getElementById('edit-rec-month').value,
+        any_del_mes: Number(document.getElementById('edit-rec-year').value),
+        quota,
+        p_matricula: mat,
+        importe: quota + mat,
+        estat,
+        metode_pagament: metode,
+        observacions: document.getElementById('edit-rec-obs').value.trim()
+      }).eq('num_rebut', num);
+
+      closeEditReceiptModal();
+      await loadAllDataFromSupabase();
+      refreshAllOfficeViews();
+      showToast(`Rebut #${num} actualitzat a Supabase.`, "success");
+    }
+
+    async function deleteReceiptFromSupabase(numRebut) {
+      const rec = receipts.find(r => r.numRebut === numRebut);
+      await supabaseClient.from('rebuts').delete().eq('num_rebut', numRebut);
+      if (rec && Number(rec.pMatricula) > 0 && rec.idAlumne) {
+        const teAltresMatricules = receipts.some(r => r.numRebut !== numRebut && r.idAlumne === rec.idAlumne && Number(r.pMatricula) > 0);
+        if (!teAltresMatricules) {
+          await supabaseClient.from('nadadors').update({ matricula_pagada: false }).eq('id_alumne', rec.idAlumne);
+        }
+      }
+      await loadAllDataFromSupabase();
+      refreshAllOfficeViews();
+      showToast(`Rebut #${numRebut} esborrat.`, "info");
+    }
+
+    async function generateMonthlyBatch() {
+      const month = document.getElementById('batch-month').value;
+      const year = Number(document.getElementById('batch-year').value);
+      const nousRebuts = [];
+      const idsMatriculaActualitzada = [];
+
+      swimmers.filter(s => s.active).forEach(s => {
+        const exists = receipts.some(r => r.idAlumne === s.idAlumne && r.mesQuePaga === month && r.anyDelMes === year);
+        if (!exists) {
+          const quota = calculateSwimmerQuota(s);
+          const alreadyPaidMat = hasSwimmerEverPaidMatricula(s);
+          const mat = alreadyPaidMat ? 0 : Number(s.preuMatricula);
+          if (mat > 0) idsMatriculaActualitzada.push(s.idAlumne);
+
+          nousRebuts.push({
+            fecha: todayStr,
+            id_alumne: s.idAlumne,
+            nom_complet: `${s.llinatge1}${s.llinatge2 ? ' ' + s.llinatge2 : ''}, ${s.nom}`,
+            curs: s.curs,
+            color: s.color,
+            quota,
+            p_matricula: mat,
+            importe: quota + mat,
+            mes_que_paga: month,
+            any_del_mes: year,
+            estat: 'PENDENT',
+            metode_pagament: '-',
+            observacions: s.observacions
+          });
+        }
+      });
+
+      if (nousRebuts.length === 0) {
+        return showToast(`Tots els nedadors actius ja tenen rebut de ${month} ${year}.`, "info");
+      }
+
+      await supabaseClient.from('rebuts').insert(nousRebuts);
+      if (idsMatriculaActualitzada.length > 0) {
+        await supabaseClient.from('nadadors').update({ matricula_pagada: true, data_pagament_matricula: todayStr }).in('id_alumne', idsMatriculaActualitzada);
+      }
+
+      await loadAllDataFromSupabase();
+      refreshAllOfficeViews();
+      showToast(`Remesa de ${month} generada: ${nousRebuts.length} rebuts creats.`, "success");
+    }
+
+    function populateSingleReceiptSwimmers() {
+      document.getElementById('single-receipt-monitor').innerHTML = allMonitorsList.map(m => `<option value="${m}">${m}</option>`).join('');
+      const activeSwimmers = swimmers.filter(s => s.active);
+      if (activeSwimmers.length > 0 && !document.getElementById('single-receipt-swimmer').value) {
+        selectSingleSwimmer(activeSwimmers[0].idAlumne);
+      } else {
+        updateSingleReceiptPreview();
+      }
+    }
+
+    function openSingleSwimmerDropdown() {
+      filterSingleSwimmerDropdown(document.getElementById('single-receipt-swimmer-search').value);
+      document.getElementById('single-swimmer-dropdown-list').classList.remove('hidden');
+    }
+
+    function toggleSingleSwimmerDropdown() {
+      const list = document.getElementById('single-swimmer-dropdown-list');
+      if (list.classList.contains('hidden')) openSingleSwimmerDropdown();
+      else list.classList.add('hidden');
+    }
+
+    function filterSingleSwimmerDropdown(query) {
+      const q = (query || '').toUpperCase().trim();
+      const activeSwimmers = swimmers.filter(s => s.active);
+      const matches = q
+        ? activeSwimmers.filter(s => `${s.idAlumne} ${s.llinatge1} ${s.llinatge2} ${s.nom}`.toUpperCase().includes(q))
+        : activeSwimmers;
+
+      const listEl = document.getElementById('single-swimmer-dropdown-list');
+      listEl.classList.remove('hidden');
+
+      if (matches.length === 0) {
+        listEl.innerHTML = `<div class="p-3 text-slate-400 italic">Cap nedador actiu coincideix amb "${query}"</div>`;
+        return;
+      }
+
+      listEl.innerHTML = matches.slice(0, 60).map(s => `
+        <button type="button" onclick="selectSingleSwimmer(${s.idAlumne})" class="w-full text-left px-3.5 py-2.5 hover:bg-sky-50 flex items-center justify-between transition">
+          <div>
+            <span class="font-bold text-slate-900">${s.llinatge1} ${s.llinatge2}, ${s.nom}</span>
+            <span class="text-slate-400 ml-1">#${s.idAlumne}</span>
+          </div>
+          <span class="text-[11px] font-semibold text-sjo-blue bg-sky-50 px-2 py-0.5 rounded">${s.curs} · ${s.color}</span>
+        </button>
+      `).join('');
+    }
+
+    function selectSingleSwimmer(idAlumne) {
+      const s = swimmers.find(sw => sw.idAlumne === idAlumne);
+      if (!s) return;
+      document.getElementById('single-receipt-swimmer').value = s.idAlumne;
+      document.getElementById('single-receipt-swimmer-search').value = `${s.llinatge1} ${s.llinatge2}, ${s.nom} (#${s.idAlumne})`;
+      document.getElementById('single-swimmer-dropdown-list').classList.add('hidden');
+      updateSingleReceiptPreview();
+    }
+
+    document.addEventListener('click', (e) => {
+      const container = document.getElementById('single-swimmer-combobox');
+      if (container && !container.contains(e.target)) {
+        document.getElementById('single-swimmer-dropdown-list')?.classList.add('hidden');
+      }
+    });
+
+    function updateSingleReceiptPreview() {
+      const id = Number(document.getElementById('single-receipt-swimmer').value);
+      const s = swimmers.find(sw => sw.idAlumne === id);
+      if (!s) return;
+      document.getElementById('single-receipt-monitor').value = s.monitor || allMonitorsList[0];
+      document.getElementById('single-receipt-time').value = s.startTime || "17:00";
+
+      const quota = calculateSwimmerQuota(s);
+      const alreadyPaidMat = hasSwimmerEverPaidMatricula(s);
+      const mat = alreadyPaidMat ? 0 : Number(s.preuMatricula);
+
+      document.getElementById('single-receipt-breakdown').innerHTML = `
+        <div>Quota mensual (${s.curs} · ${s.color}): <strong>${formatEur(quota)}</strong></div>
+        <div>Matrícula: ${mat > 0 ? `<strong class="text-rose-600">+ ${formatEur(mat)} (Primer rebut)</strong>` : `<span class="text-emerald-700">0,00 € (Ja abonada anteriorment)</span>`}</div>
+        <div class="pt-1 text-sm font-extrabold text-sjo-navy">TOTAL A COBRAR: ${formatEur(quota + mat)}</div>
+      `;
+    }
+
+    async function createSingleReceipt() {
+      const id = Number(document.getElementById('single-receipt-swimmer').value);
+      const month = document.getElementById('single-receipt-month').value;
+      const status = document.getElementById('single-receipt-status').value;
+      const monitor = document.getElementById('single-receipt-monitor').value;
+      const startTime = document.getElementById('single-receipt-time').value;
+      const s = swimmers.find(sw => sw.idAlumne === id);
+      if (!s) return;
+
+      const quota = calculateSwimmerQuota(s);
+      const mat = hasSwimmerEverPaidMatricula(s) ? 0 : Number(s.preuMatricula);
+      const metodeLabel = status === 'EFECTIU' ? 'Efectiu Oficina' : status === 'TARGETA_OFICINA' ? 'Targeta (Datàfon Oficina)' : '-';
+
+      await supabaseClient.from('nadadors').update({
+        monitor,
+        hora_inici: startTime,
+        ...(mat > 0 ? { matricula_pagada: true, data_pagament_matricula: todayStr } : {})
+      }).eq('id_alumne', id);
+
+      await supabaseClient.from('rebuts').insert([{
+        fecha: todayStr,
+        id_alumne: s.idAlumne,
+        nom_complet: `${s.llinatge1}${s.llinatge2 ? ' ' + s.llinatge2 : ''}, ${s.nom}`,
+        curs: s.curs,
+        color: s.color,
+        quota,
+        p_matricula: mat,
+        importe: quota + mat,
+        mes_que_paga: month,
+        any_del_mes: 2026,
+        estat: status,
+        metode_pagament: metodeLabel,
+        observacions: `${s.observacions} · Monitor: ${monitor} (${startTime})`
+      }]);
+
+      await loadAllDataFromSupabase();
+      refreshAllOfficeViews();
+      updateSingleReceiptPreview();
+      showToast("Rebut emès i guardat a Supabase.", "success");
+    }
+
+    // ===================================================================
+    // HORARIS, TARIFES I EXPORTACIÓ CSV
+    // ===================================================================
+    function selectScheduleDayBlock(dayBlock) {
+      currentScheduleDayBlock = dayBlock;
+      document.querySelectorAll('.schedule-day-btn').forEach(btn => {
+        btn.className = "schedule-day-btn px-3.5 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition";
+      });
+      document.getElementById(`btn-day-${dayBlock}`).className = "schedule-day-btn px-3.5 py-2 rounded-lg text-xs font-bold bg-sjo-navy text-white shadow-sm transition";
+      renderSchedulesView();
+    }
+
+    function renderSchedulesView() {
+      const monitors = monitorsByDay[currentScheduleDayBlock] || [];
+      const daySwimmers = swimmers.filter(s => {
+        if (!s.active) return false;
+        const cObj = courses.find(c => c.name === s.curs);
+        if (!cObj) return false;
+        if (currentScheduleDayBlock === 'DL-DC') return cObj.dayBlock === 'DL-DC' || cObj.dayBlock === 'DL-DJ';
+        if (currentScheduleDayBlock === 'DM-DJ') return cObj.dayBlock === 'DM-DJ' || cObj.dayBlock === 'DL-DJ';
+        return cObj.dayBlock === 'DV';
+      });
+
+      document.getElementById('schedules-monitors-grid').innerHTML = monitors.map(mon => {
+        const assigned = daySwimmers.filter(s => s.monitor === mon).sort((a, b) => (a.startTime || '').localeCompare(b.startTime || ''));
+        const slotsMap = new Map();
+        assigned.forEach(s => {
+          const key = `${s.startTime}|${s.color}`;
+          if (!slotsMap.has(key)) slotsMap.set(key, { startTime: s.startTime, endTime: getEndTimeForSwimmer(s), color: s.color, students: [] });
+          slotsMap.get(key).students.push(s);
+        });
+        const slots = Array.from(slotsMap.values());
+
+        return `
+          <div class="bg-white rounded-2xl border border-slate-200/90 shadow-sm flex flex-col overflow-hidden">
+            <div class="bg-slate-900 text-white px-4 py-3 flex items-center justify-between">
+              <h3 class="font-bold text-sm">${mon}</h3>
+              <span class="text-[11px] bg-white/15 px-2 py-0.5 rounded-full">${assigned.length} alumnes</span>
+            </div>
+            <div class="p-3 space-y-2.5 flex-grow bg-slate-50/50">
+              ${slots.length === 0 ? `<p class="text-xs text-slate-400 text-center py-6 italic">Sense alumnes assignats</p>` : slots.map(slot => {
+                const maxCap = colorMaxCapacity[slot.color] || 1;
+                const count = slot.students.length;
+                const isFull = count >= maxCap;
+                return `
+                  <div class="bg-white p-3 rounded-xl border border-slate-200 shadow-xs space-y-2">
+                    <div class="flex items-center justify-between text-xs font-extrabold text-sjo-navy">
+                      <span>🕒 ${slot.startTime} - ${slot.endTime}</span>
+                      <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${isFull ? 'bg-rose-100 text-rose-800' : 'bg-emerald-100 text-emerald-800'}">${count}/${maxCap}</span>
+                    </div>
+                    <div>${getColorBadge(slot.color)}</div>
+                    <div class="space-y-1 pt-1 border-t border-slate-100">
+                      ${slot.students.map(st => `<div onclick="openSwimmerModal(${st.idAlumne})" class="text-xs py-1 px-1.5 rounded-lg hover:bg-slate-100 cursor-pointer font-bold text-slate-800">• ${st.nom} ${st.llinatge1}</div>`).join('')}
+                    </div>
+                    ${!isFull ? `<button onclick="openAddSwimmerToSlot('${currentScheduleDayBlock}', '${mon}', '${slot.color}', '${slot.startTime}')" class="w-full py-1.5 bg-sky-50 hover:bg-sky-100 text-sjo-blue text-[11px] font-bold rounded-lg">+ Afegir (${maxCap - count} lliure)</button>` : ''}
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderRatesTable() {
+      document.getElementById('rates-table-body').innerHTML = courses.map((c, idx) => `
+        <tr class="hover:bg-slate-50">
+          <td class="py-3 px-3 font-mono text-slate-500">${c.id}</td>
+          <td class="py-3 px-3"><strong class="text-slate-900 block">${c.name}</strong><span class="text-[11px] text-slate-500">${c.days}</span></td>
+          ${['Marro', 'Taronja', 'Cursetista'].map(color => `
+            <td class="py-2.5 px-3">
+              <div class="flex items-center gap-1.5">
+                <input type="number" value="${c[color][0]}" onchange="updateRateInSupabase(${c.id}, '${color}', 0, this.value)" class="w-12 px-1.5 py-1 border border-slate-300 rounded text-center font-semibold">
+                <input type="number" value="${c[color][1]}" onchange="updateRateInSupabase(${c.id}, '${color}', 1, this.value)" class="w-12 px-1.5 py-1 border border-sky-300 rounded text-center font-semibold bg-sky-50">
+                <input type="number" value="${c[color][2]}" onchange="updateRateInSupabase(${c.id}, '${color}', 2, this.value)" class="w-12 px-1.5 py-1 border border-purple-300 rounded text-center font-semibold bg-purple-50">
+              </div>
+            </td>
+          `).join('')}
+        </tr>
+      `).join('');
+    }
+
+    async function updateRateInSupabase(idCurset, color, tierIdx, newVal) {
+      const colPrefix = color.toLowerCase();
+      const tierSuffix = tierIdx === 0 ? 'general' : tierIdx === 1 ? 'alumne_sjo' : 'personal_sjo';
+      await supabaseClient.from('cursets').update({ [`${colPrefix}_${tierSuffix}`]: Number(newVal) }).eq('id_curset', idCurset);
+      await loadAllDataFromSupabase();
+      showToast("Tarifa actualitzada a Supabase.", "success");
+    }
+
+    function downloadCSVFile(filename, rows) {
+      const csvContent = "\uFEFF" + rows.map(e => e.map(cell => `"${String(cell).replace(/"/g, '""')}"`).join(";")).join("\n");
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(blob);
+      link.download = filename;
+      link.click();
+    }
+
+    function exportDashboardCSV() {
+      const from = document.getElementById('export-date-from').value;
+      const to = document.getElementById('export-date-to').value;
+      const filtered = receipts.filter(r => r.estat !== 'PENDENT' && (!from || r.fecha >= from) && (!to || r.fecha <= to));
+      const rows = [["Num Rebut", "Data", "Alumne", "Mes", "Any", "Quota", "Matricula", "Total", "Forma Pagament"], ...filtered.map(r => [r.numRebut, r.fecha, r.nomComplet, r.mesQuePaga, r.anyDelMes, r.quota, r.pMatricula, r.importe, r.metode])];
+      downloadCSVFile(`Caixa_Natacio_SJO_${todayStr}.csv`, rows);
+    }
+
+    function exportReceiptsListCSV() {
+      const filtered = getFilteredReceiptsList();
+      const rows = [["Num Rebut", "Data", "Alumne", "Mes", "Any", "Total", "Estat", "Canal"], ...filtered.map(r => [r.numRebut, r.fecha, r.nomComplet, r.mesQuePaga, r.anyDelMes, r.importe, r.estat, r.metode])];
+      downloadCSVFile(`Rebuts_Natacio_SJO_${todayStr}.csv`, rows);
+    }
+
+    function exportSwimmersCSV() {
+      const filtered = getFilteredAndSortedSwimmers();
+      const rows = [["ID", "Actiu", "Llinatge1", "Llinatge2", "Nom", "Curset", "Color", "Monitor", "Hora", "Telefon", "Email"], ...filtered.map(s => [s.idAlumne, s.active ? "Sí" : "No", s.llinatge1, s.llinatge2, s.nom, s.curs, s.color, s.monitor, s.startTime, s.telefon, s.email])];
+      downloadCSVFile(`Nedadors_Natacio_SJO_${todayStr}.csv`, rows);
+    }
+
+    function exportSchedulesCSV() {
+      const rows = [["Torn", "Monitor", "Hora Inici", "Hora Fi", "Color", "Alumne", "Curset"], ...swimmers.filter(s => s.active).map(s => [currentScheduleDayBlock, s.monitor, s.startTime, getEndTimeForSwimmer(s), s.color, `${s.llinatge1}, ${s.nom}`, s.curs])];
+      downloadCSVFile(`Horaris_${currentScheduleDayBlock}_${todayStr}.csv`, rows);
+    }
+
+    // ===================================================================
+    // PORTAL FAMÍLIES
+    // ===================================================================
+    function renderFamilyPortal() {
+      const email = currentUser.email.toLowerCase();
+      const mySwimmers = swimmers.filter(s => s.email.toLowerCase() === email && s.active);
+      document.getElementById('family-welcome-email').textContent = `Compte vinculat: ${email}`;
+
+      document.getElementById('family-swimmers-grid').innerHTML = mySwimmers.length === 0
+        ? `<p class="text-sm text-slate-500 col-span-2">No s'han trobat inscripcions actives vinculades a aquest correu. Contacteu amb l'oficina de natació.</p>`
+        : mySwimmers.map(s => `
+          <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm space-y-2">
+            <div class="flex items-center justify-between">
+              <h4 class="text-base font-bold text-slate-900">${s.nom} ${s.llinatge1} ${s.llinatge2}</h4>
+              ${getColorBadge(s.color)}
+            </div>
+            <p class="text-xs text-slate-500">${s.curs}</p>
+            <div class="inline-flex items-center gap-2 text-xs font-semibold text-sjo-navy bg-sky-50 px-2.5 py-1 rounded-lg">
+              <span>🕒 ${s.startTime} - ${getEndTimeForSwimmer(s)}</span>
+              <span>·</span>
+              <span>🏊 Monitor/a: ${s.monitor}</span>
+            </div>
+            <div class="pt-2 border-t border-slate-100 flex justify-between items-center">
+              <strong class="text-lg font-extrabold text-sjo-navy">${formatEur(calculateSwimmerQuota(s))}/mes</strong>
+              <span class="text-xs font-semibold ${s.matriculaPaid ? 'text-emerald-700' : 'text-amber-700'}">${s.matriculaPaid ? '✓ Matrícula pagada' : 'Matrícula pendent'}</span>
+            </div>
+          </div>
+        `).join('');
+
+      const pending = receipts.filter(r => r.estat === 'PENDENT');
+      const paid = receipts.filter(r => r.estat !== 'PENDENT');
+
+      document.getElementById('family-pending-receipts').innerHTML = pending.length === 0
+        ? `<div class="bg-emerald-50 border border-emerald-200 p-4 rounded-2xl text-xs font-bold text-emerald-900">✓ No teniu cap rebut pendent de pagament.</div>`
+        : pending.map(r => `
+          <div class="bg-white p-4 rounded-2xl border-2 border-amber-300 shadow-sm space-y-2">
+            <div class="flex justify-between items-start">
+              <div>
+                <span class="text-[11px] font-bold text-amber-800 bg-amber-100 px-2 py-0.5 rounded">Rebut #${r.numRebut}</span>
+                <h4 class="font-bold text-slate-900 mt-1">${r.nomComplet}</h4>
+                <p class="text-xs text-slate-500">${r.mesQuePaga} ${r.anyDelMes}</p>
+              </div>
+              <span class="text-lg font-extrabold text-slate-900">${formatEur(r.importe)}</span>
+            </div>
+            <button onclick="showToast('La passarel·la de pagament online s’activarà properament. Podeu abonar-lo a l’oficina.', 'info')" class="w-full py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold text-xs rounded-xl transition">
+              Pagament Online (Properament)
+            </button>
+          </div>
+        `).join('');
+
+      document.getElementById('family-paid-receipts').innerHTML = paid.map(r => `
+        <tr class="hover:bg-slate-50">
+          <td class="py-3 px-4 font-bold text-slate-900">#${r.numRebut}</td>
+          <td class="py-3 px-4 text-xs font-medium">${r.nomComplet}</td>
+          <td class="py-3 px-4 text-xs text-slate-600">${r.mesQuePaga} ${r.anyDelMes}</td>
+          <td class="py-3 px-4 font-bold">${formatEur(r.importe)}</td>
+          <td class="py-3 px-4 text-xs text-slate-500">${r.metode}</td>
+          <td class="py-3 px-4 text-right"><button onclick="openReceiptPreview(${r.numRebut})" class="px-2.5 py-1 bg-slate-100 text-xs font-semibold rounded-lg">PDF</button></td>
+        </tr>
+      `).join('');
+    }
+
+    function openReceiptPreview(numRebut) {
+      const r = receipts.find(item => item.numRebut === numRebut);
+      if (!r) return;
+      document.getElementById('prev-num').textContent = `Rebut #${r.numRebut}`;
+      document.getElementById('prev-date').textContent = r.fecha;
+      document.getElementById('prev-name').textContent = r.nomComplet;
+      document.getElementById('prev-course').textContent = `${r.curs} · ${r.color}`;
+      document.getElementById('prev-period').textContent = `${r.mesQuePaga} ${r.anyDelMes}`;
+      document.getElementById('prev-quota').textContent = formatEur(r.quota);
+      document.getElementById('prev-mat').textContent = formatEur(r.pMatricula);
+      document.getElementById('prev-total').textContent = formatEur(r.importe);
+      document.getElementById('prev-obs').textContent = `Observacions: ${r.observacions || '-'}`;
+      document.getElementById('prev-status').textContent = r.estat === 'PENDENT' ? 'PENDENT' : `PAGAT (${r.metode})`;
+      document.getElementById('modal-receipt-preview').classList.remove('hidden');
+      document.getElementById('modal-receipt-preview').classList.add('flex');
+    }
+
+    function closeReceiptPreview() {
+      document.getElementById('modal-receipt-preview').classList.add('hidden');
+      document.getElementById('modal-receipt-preview').classList.remove('flex');
+    }
+
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      toast.className = `${type === 'success' ? 'bg-slate-900 border-emerald-500' : 'bg-slate-800 border-sky-400'} text-white text-xs sm:text-sm px-4 py-3 rounded-xl shadow-xl border-l-4 max-w-md pointer-events-auto fade-in`;
+      toast.textContent = message;
+      container.appendChild(toast);
+      setTimeout(() => toast.remove(), 4000);
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      document.getElementById('export-date-from').value = todayStr;
+      document.getElementById('export-date-to').value = todayStr;
+    });
+  </script>
+</body>
+</html>
